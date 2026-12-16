@@ -15,7 +15,9 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew build :jz-app:fatJar --no-daemon
-      - run: release/smoke-native.sh "java -jar app/build/libs/jz-$(grep -oP '(?<=version = ")[^"]+' build.gradle.kts).jar"
+      - run: |
+          VER=$(sed -n 's/^    version = "\(.*\)"/\1/p' build.gradle.kts | head -1)
+          release/smoke-native.sh "java -jar app/build/libs/jz-$VER.jar"
   native:
     runs-on: ubuntu-latest
     steps:
@@ -38,11 +40,14 @@ jobs:
           distribution: 'graalvm-community'
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :jz-app:nativeCompile --no-daemon -Pjanzeer.nativeXmx=3g
-      - run: mv app/build/native/nativeCompile/jz jz
-      - run: tar -czf jz-$(grep -oP '(?<=version = ")[^"]+' build.gradle.kts)-macos-arm64.tar.gz jz
+      - run: release/build-cli.sh --xmx 3g
+      - run: |
+          VER=$(sed -n 's/^    version = "\(.*\)"/\1/p' build.gradle.kts | head -1)
+          tar xzf build/release/jz-$VER-macos-arm64.tar.gz
+          cd jz-$VER-macos-arm64
+          ./jz version
+          ./jz info --timeout 10
       - uses: actions/upload-artifact@v4
         with:
           name: jz-macos-arm64
-          path: jz-*-macos-arm64.tar.gz
-      - run: ./jz version && ./jz info --timeout 10
+          path: build/release/jz-*-macos-arm64.tar.gz
