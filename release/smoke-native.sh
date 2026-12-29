@@ -19,13 +19,13 @@ step "version --json";   $JZ version --json | grep -q '"jz"' || fail "version --
 step completion;         $JZ completion bash | grep -q "_jz" || fail completion
 step "config init/show"; $JZ config init >/dev/null && $JZ config show | grep -q "mainnet" || fail config
 step "key derive";       ADDR=$($JZ key derive --json --mnemonic "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about" | sed -n 's/.*"address": "\([^"]*\)".*/\1/p')
-[[ "${ADDR,,}" == "0x06e1c0fa9955a700876f8cb0acc7f13fba9fb8ba" ]] || fail "derive gave $ADDR"
+[[ "$(printf '%s' "$ADDR" | tr '[:upper:]' '[:lower:]')" == "0x06e1c0fa9955a700876f8cb0acc7f13fba9fb8ba" ]] || fail "derive gave $ADDR"
 step "wallet new/show/export (JCA AES-GCM + SecureRandom)"
 $JZ wallet new --name smoke --words 12 --no-show >/dev/null || fail "wallet new"
 $JZ wallet show smoke --verify | grep -q "derived" || fail "wallet show --verify"
 $JZ wallet export smoke --blob | grep -q '"ct"' || fail "wallet export --blob"
 WORDS=$($JZ wallet export smoke --reveal --yes --json | sed -n 's/.*"secret": "\([^"]*\)".*/\1/p' | wc -w)
-[[ "$WORDS" == 12 ]] || fail "reveal gave $WORDS words"
+[[ "$WORDS" -eq 12 ]] || fail "reveal gave $WORDS words"
 echo wrong > "$TMP/pw"; set +e; $JZ wallet show smoke --verify >/dev/null 2>&1; rc=$?; set -e; [[ $rc == 8 ]] || fail "wrong password exit $rc (want 8)"
 echo "smoke-pass-1" > "$TMP/pw"
 step "exit codes";       set +e; $JZ --bogus >/dev/null 2>&1; [[ $? == 2 ]] || fail "usage exit"; $JZ wallet show nope >/dev/null 2>&1; [[ $? == 8 ]] || fail "missing wallet exit"; set -e

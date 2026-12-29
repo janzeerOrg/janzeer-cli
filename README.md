@@ -36,10 +36,15 @@ sha256sum -c SHA256SUMS --ignore-missing
 | Linux x86-64 | `jz-<v>-linux-x64.tar.gz` | glibc 2.34+ (Debian 12, Ubuntu 22.04 or newer); also `janzeer-cli-bin` for Arch (`packaging/arch/`), and a `.deb` for Debian/Ubuntu: `janzeer-cli_<v>-1_amd64.deb` (build it with `release/build-deb-package.sh`) |
 | Linux arm64 | `jz-<v>-linux-arm64.tar.gz` | Raspberry Pi 3/4/5 and other aarch64 boards |
 | Windows x64 | `jz-<v>-windows-x64.zip` | `jz.exe`; config under `%APPDATA%\janzeer`; also via Scoop: `scoop install ./packaging/scoop/jz.json` |
-| macOS | `jz-<v>.jar` | no native build yet — use the jar, build one with `release/build-cli.sh` on a Mac; also via Homebrew: `brew install --build-from-source ./packaging/homebrew/jz.rb` |
+| macOS | `jz-<v>.jar` or `jz-<v>-macos-arm64.tar.gz` (CI artifact only) | use the jar or build locally with `release/build-cli.sh` or install via Homebrew with `brew install --build-from-source ./packaging/homebrew/jz.rb` |
 | Any JVM 17+ | `jz-<v>.jar` | `java -jar jz-<v>.jar …` |
  | Nix (Linux / macOS) | flake | `nix run github:janzeerOrg/janzeer-cli -- info`; native image on Linux, jar on macOS (`flake.nix`, `packaging/nix/) |
  
+On Apple Silicon, the `macos` job uploads the native archive as a workflow artifact for seven days after its smoke tests pass.
+It is unsigned by the release maintainer. Check the repository, commit and artifact digest before running it.
+If macOS quarantines a binary you have independently verified, you may need `xattr -d com.apple.quarantine ./jz` in the extracted directory.
+For a signed release, use the jar and the verification steps above.
+
 Node bundles after 0.1.10 (`janzeer-node-<v>-…`) ship the same `jz` next to the `janzeer` binary, so a validator operator gets it with the node.
 
 ## Sixty seconds

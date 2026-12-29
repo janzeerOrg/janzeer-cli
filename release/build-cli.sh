@@ -24,6 +24,9 @@ echo "jz $VER — $OS-$ARCH$([ "$NATIVE" = 1 ] && echo " (native image, -Xmx$XMX
 TASKS=(:jz-core:check :jz-app:fatJar); [ "$NATIVE" = 1 ] && TASKS+=(:jz-app:nativeCompile)
 ./gradlew --no-daemon -q "${TASKS[@]}" "-Pjanzeer.nativeXmx=$XMX"
 
+# macOS includes shasum even on releases without sha256sum.
+SUM=(sha256sum)
+if [ "$OS" = macos ] && ! command -v sha256sum >/dev/null; then SUM=(shasum -a 256); fi
 REL=build/release; mkdir -p "$REL"
 JAR=app/build/libs/jz-$VER.jar; [ -f "$JAR" ] || { echo "no $JAR"; exit 1; }
 cp "$JAR" "$REL/jz-$VER.jar"
@@ -47,9 +50,9 @@ jz $VER — command-line client for the Janzeer blockchain ($OS-$ARCH, single bi
 Install: copy jz somewhere on your PATH (e.g. /usr/local/bin). Verify this download with the SHA256SUMS of the release
 and its minisign signature (key in the README at https://github.com/janzeerOrg/janzeer-cli). Apache-2.0.
 TXT
-  ( cd "$STAGE" && sha256sum jz* LICENSE.txt VERSION README.txt > SHA256SUMS )
+  ( cd "$STAGE" && "${SUM[@]}" jz* LICENSE.txt VERSION README.txt > SHA256SUMS )
   # leak guard: nothing that looks like a wallet or a key may ship
-  if grep -rlE 'janzeer-wallet|mnemonic|PRIVATE KEY|"ct":' "$STAGE" --exclude=jz --exclude=jz.exe >/dev/null; then echo "!! secret-looking content in $STAGE"; grep -rlE 'janzeer-wallet|mnemonic|PRIVATE KEY|"ct":' "$STAGE" --exclude=jz --exclude=jz.exe; exit 1; fi
+  if grep -rlE --exclude=jz --exclude=jz.exe 'janzeer-wallet|mnemonic|PRIVATE KEY|"ct":' "$STAGE" >/dev/null; then echo "!! secret-looking content in $STAGE"; grep -rlE --exclude=jz --exclude=jz.exe 'janzeer-wallet|mnemonic|PRIVATE KEY|"ct":' "$STAGE"; exit 1; fi
   if [ "$OS" = windows ]; then
     # zip entries MUST use forward slashes (PowerShell 5.1 Compress-Archive writes backslashes, which other unzips take literally):
     # real Info-ZIP zip, else Windows' own bsdtar (System32\tar.exe, Windows 10 1803+), else .NET ZipFile (forward slashes since .NET 4.6.1).
@@ -58,12 +61,16 @@ TXT
       elif [ -x /c/Windows/System32/tar.exe ]; then /c/Windows/System32/tar.exe -a -cf "$NAME.zip" "$NAME"
       else powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path '$NAME'), (Join-Path (Get-Location) '$NAME.zip'), 'Optimal', \$true)"; fi
       if unzip -l "$NAME.zip" 2>/dev/null | grep -q '\\'; then echo "!! $NAME.zip has backslash entry names"; exit 1; fi ); ART="$NAME.zip"
+  elif [ "$OS" = macos ]; then
+    # Use Apple's bsdtar without Finder metadata or local owner names.
+    ( cd "$REL" && COPYFILE_DISABLE=1 /usr/bin/tar --uid 0 --gid 0 --uname root --gname wheel -czf "$NAME.tar.gz" "$NAME" )
+    ART="$NAME.tar.gz"
   else ( cd "$REL" && tar --owner=0 --group=0 -czf "$NAME.tar.gz" "$NAME" ); ART="$NAME.tar.gz"; fi
   release/smoke-native.sh "$STAGE/$(basename "$BIN")"
 fi
 # SHA256SUMS: replace this host's lines, keep the others (merged across platforms before signing)
 ( cd "$REL" && { [ -f SHA256SUMS ] && grep -vE "  (jz-$VER-$OS-$ARCH\.(tar\.gz|zip)|jz-$VER\.jar)\$" SHA256SUMS || true; } > SHA256SUMS.tmp \
-  && { [ -n "$ART" ] && sha256sum "$ART" || true; sha256sum "jz-$VER.jar"; } >> SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS )
+  && { [ -n "$ART" ] && "${SUM[@]}" "$ART" || true; "${SUM[@]}" "jz-$VER.jar"; } >> SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS )
 echo; ls -lh "$REL"/jz-"$VER"* 2>/dev/null | grep -v "^d"; echo; cat "$REL/SHA256SUMS"
 echo; echo "next: build on the other platforms, copy their archives into $REL, regenerate the sums from the files, then sign once:"
 echo "  (cd $REL && sha256sum jz-$VER-*.tar.gz jz-$VER-*.zip jz-$VER.jar janzeer-cli-bin-$VER-*.pkg.tar.zst 2>/dev/null > SHA256SUMS)"

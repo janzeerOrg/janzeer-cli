@@ -29,3 +29,48 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew :jz-app:nativeCompile --no-daemon -Pjanzeer.nativeXmx=3g
       - run: release/smoke-native.sh app/build/native/nativeCompile/jz
+
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '17'
+          distribution: 'graalvm-community'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build the Apple Silicon bundle
+        run: |
+          test "$(uname -m)" = arm64
+          GRAAL17="$GRAALVM_HOME" release/build-cli.sh --xmx 3g
+      - name: Verify and run the packaged binary
+        id: bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^    version = "\(.*\)"/\1/p' build.gradle.kts)
+          test -n "$version"
+          name="jz-$version-macos-arm64"
+          archive="build/release/$name.tar.gz"
+          dest=$(mktemp -d "$RUNNER_TEMP/jz.XXXXXX")
+          tar -xzf "$archive" -C "$dest"
+          (
+            cd "$dest/$name"
+            shasum -a 256 -c SHA256SUMS
+            export JZ_CONFIG_DIR="$dest/config" NO_COLOR=1
+            ./jz version
+            ./jz --timeout 20 info
+          )
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.bundle.outputs.archive }}
+          if-no-files-found: error
+          archive: false
+          retention-days: 7
